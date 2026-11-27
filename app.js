@@ -1,7 +1,7 @@
 // ==========================================================================
 // CONFIGURACIÓN DE ENVÍO - GOOGLE APPS SCRIPT (100% LIBRE DE BLOQUEOS ABB)
 // ==========================================================================
-const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycby93jhP5vazWtXuYP0eFRHdb5cldpBfgF32Z-AHv-mZovRAtsfvMGKG0Bq2sxmCCRUt/exec";
+const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxaWfzqwMN4qvEj2vny2J0d-JCuHworlgT3UIJXXVadd7L2OboS7xxQrW7yZJ_dWxmD/exec";
 
 // Correo donde recibirás las evaluaciones de los supervisores:
 const DESTINATION_EMAIL = "geraldine.garcia-alarcon@pe.abb.com";
@@ -236,7 +236,7 @@ function loadQueryParams() {
 // ==========================================================================
 // VALIDACIÓN DE FORMULARIOS DE EVALUACIÓN
 // ==========================================================================
-const COMMENT_REQUIRED_THRESHOLD = 3; // Comentario obligatorio si puntaje ≤ este valor
+const COMMENT_REQUIRED_THRESHOLD = 4; // Comentario obligatorio si puntaje ≤ este valor
 
 /**
  * Valida todas las preguntas de un formulario de evaluación.
