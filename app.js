@@ -1,7 +1,7 @@
 // ==========================================================================
 // CONFIGURACIÓN DE ENVÍO - GOOGLE APPS SCRIPT (100% LIBRE DE BLOQUEOS ABB)
 // ==========================================================================
-const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxaWfzqwMN4qvEj2vny2J0d-JCuHworlgT3UIJXXVadd7L2OboS7xxQrW7yZJ_dWxmD/exec";
+const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbw-oVP00KT_A66AKhPrNvRt9wG15chV0GIglf_wVI58xkb9_tMRW4U6ZsNxFo7yyMfd/exec";
 
 // Correo donde recibirás las evaluaciones de los supervisores:
 const DESTINATION_EMAIL = "geraldine.garcia-alarcon@pe.abb.com";
