@@ -15,13 +15,35 @@
  * 7. Pega la URL en la constante GOOGLE_SCRIPT_URL de tu archivo app.js.
  */
 
+function hasEmpresa(obj) {
+  return !!(
+    obj &&
+    obj.empresa !== null &&
+    obj.empresa !== undefined &&
+    String(obj.empresa).trim() !== "" &&
+    String(obj.empresa).trim().toLowerCase() !== "null"
+  );
+}
+
 function doPost(e) {
+  var lock = LockService.getScriptLock();
   try {
+    lock.waitLock(15000);
+
     var contents = e.postData ? e.postData.contents : "{}";
     var data = JSON.parse(contents);
 
     // 1. Datos Generales de la Evaluación
     var idEvaluacion = data.id || ("eval_" + new Date().getTime());
+
+    // Evitar envíos duplicados para el mismo ID de evaluación
+    var cache = CacheService.getScriptCache();
+    var cacheKey = "sent_" + idEvaluacion;
+    if (data.id && cache.get(cacheKey)) {
+      return ContentService.createTextOutput(JSON.stringify({ status: "duplicate", message: "Evaluación ya procesada anteriormente" }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+
     var cliente = data.cliente || "No especificado";
     var os = data.os || "No especificado";
     var servicio = data.servicio || "No especificado";
@@ -31,13 +53,15 @@ function doPost(e) {
     // Correo de destino (usa el enviado desde el formulario o el por defecto)
     var emailDestino = data.destinationEmail || "geraldine.garcia-alarcon@pe.abb.com";
 
-    // 2. Evaluaciones Operativos
-    var opEvaluaciones = data.evaluacionesOperativos || [];
-    var resumenOperativosHTML = "";
+    // 2. Evaluaciones Operativos (solo si tiene empresa)
+    var opEvaluaciones = (data.evaluacionesOperativos || []).filter(hasEmpresa);
+    var tieneOperativos = opEvaluaciones.length > 0;
+    var seccionOperativosHTML = "";
     var listaNombresOperativos = [];
 
-    if (opEvaluaciones.length > 0) {
-      resumenOperativosHTML += '<div style="margin-top: 10px;">';
+    if (tieneOperativos) {
+      data.evaluacionesOperativos = opEvaluaciones;
+      var resumenOperativosHTML = '<div style="margin-top: 10px;">';
       opEvaluaciones.forEach(function(op, idx) {
         listaNombresOperativos.push(op.empresa);
         resumenOperativosHTML += `
@@ -58,15 +82,23 @@ function doPost(e) {
         `;
       });
       resumenOperativosHTML += '</div>';
+      seccionOperativosHTML = `
+          <!-- Evaluaciones Operativas -->
+          <h2 style="font-size: 16px; color: #0f172a; margin-top: 24px; margin-bottom: 12px; border-bottom: 1px solid #e2e8f0; padding-bottom: 6px;">
+            🛠️ Evaluación de Contratistas Operativos
+          </h2>
+          ${resumenOperativosHTML}
+      `;
     } else {
-      resumenOperativosHTML = '<span style="color: #64748b; font-style: italic;">No se evaluaron contratistas operativos</span>';
+      delete data.evaluacionesOperativos;
     }
 
-    // 3. Evaluación HSE
+    // 3. Evaluación HSE (solo si empresa no es null)
     var hse = data.evaluacionHSE;
-    var resumenHseHTML = "";
-    if (hse && hse.empresa) {
-      resumenHseHTML = `
+    var tieneHse = hasEmpresa(hse);
+    var seccionHseHTML = "";
+    if (tieneHse) {
+      var resumenHseHTML = `
         <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px;">
           <div style="font-weight: 700; color: #0f172a; font-size: 14px; margin-bottom: 8px; border-bottom: 2px solid #e11414; padding-bottom: 4px; display: inline-block;">
             Empresa HSE: ${hse.empresa}
@@ -80,15 +112,23 @@ function doPost(e) {
           </table>
         </div>
       `;
+      seccionHseHTML = `
+          <!-- Evaluación HSE -->
+          <h2 style="font-size: 16px; color: #0f172a; margin-top: 24px; margin-bottom: 12px; border-bottom: 1px solid #e2e8f0; padding-bottom: 6px;">
+            🦺 Evaluación de Seguridad y Salud (HSE)
+          </h2>
+          ${resumenHseHTML}
+      `;
     } else {
-      resumenHseHTML = '<span style="color: #64748b; font-style: italic;">No aplicó evaluación HSE</span>';
+      delete data.evaluacionHSE;
     }
 
-    // 4. Evaluación Almacén GEEP-TALLER
+    // 4. Evaluación Almacén GEEP-TALLER (solo si empresa no es null)
     var alm = data.evaluacionAlmacen;
-    var resumenAlmHTML = "";
-    if (alm && alm.empresa) {
-      resumenAlmHTML = `
+    var tieneAlm = hasEmpresa(alm);
+    var seccionAlmHTML = "";
+    if (tieneAlm) {
+      var resumenAlmHTML = `
         <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px;">
           <div style="font-weight: 700; color: #0f172a; font-size: 14px; margin-bottom: 8px; border-bottom: 2px solid #e11414; padding-bottom: 4px; display: inline-block;">
             Área: ${alm.empresa}
@@ -100,15 +140,23 @@ function doPost(e) {
           </table>
         </div>
       `;
+      seccionAlmHTML = `
+          <!-- Evaluación Almacén -->
+          <h2 style="font-size: 16px; color: #0f172a; margin-top: 24px; margin-bottom: 12px; border-bottom: 1px solid #e2e8f0; padding-bottom: 6px;">
+            📦 Evaluación Apoyo de Almacén (GEEP - TALLER)
+          </h2>
+          ${resumenAlmHTML}
+      `;
     } else {
-      resumenAlmHTML = '<span style="color: #64748b; font-style: italic;">No aplicó apoyo de almacén</span>';
+      delete data.evaluacionAlmacen;
     }
 
-    // 5. Evaluación Movilidad
+    // 5. Evaluación Movilidad (solo si empresa no es null)
     var mov = data.evaluacionMovilidad;
-    var resumenMovHTML = "";
-    if (mov && mov.empresa) {
-      resumenMovHTML = `
+    var tieneMov = hasEmpresa(mov);
+    var seccionMovHTML = "";
+    if (tieneMov) {
+      var resumenMovHTML = `
         <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px;">
           <div style="font-weight: 700; color: #0f172a; font-size: 14px; margin-bottom: 8px; border-bottom: 2px solid #e11414; padding-bottom: 4px; display: inline-block;">
             Empresa Movilidad: ${mov.empresa}
@@ -121,15 +169,26 @@ function doPost(e) {
           </table>
         </div>
       `;
+      seccionMovHTML = `
+          <!-- Evaluación Movilidad -->
+          <h2 style="font-size: 16px; color: #0f172a; margin-top: 24px; margin-bottom: 12px; border-bottom: 1px solid #e2e8f0; padding-bottom: 6px;">
+            🚐 Evaluación de Movilidad / Transporte
+          </h2>
+          ${resumenMovHTML}
+      `;
     } else {
-      resumenMovHTML = '<span style="color: #64748b; font-style: italic;">No aplicó empresa de movilidad</span>';
+      delete data.evaluacionMovilidad;
     }
 
-    // RAW JSON formateado
+    // RAW JSON formateado (sin secciones donde empresa es null)
     var rawJson = JSON.stringify(data, null, 2);
 
     // Asunto del correo
-    var contratistasStr = listaNombresOperativos.join(", ") || (hse ? hse.empresa : "Evaluación");
+    var entidadesEvaluadas = listaNombresOperativos.slice();
+    if (tieneHse) entidadesEvaluadas.push(hse.empresa);
+    if (tieneAlm) entidadesEvaluadas.push(alm.empresa);
+    if (tieneMov) entidadesEvaluadas.push(mov.empresa);
+    var contratistasStr = entidadesEvaluadas.join(", ") || "Evaluación";
     var asunto = "[EVALUACION_ABB] " + cliente + " | OS: " + os + " | " + contratistasStr;
 
     // Cuerpo del Correo en HTML
@@ -178,29 +237,10 @@ function doPost(e) {
             </tbody>
           </table>
 
-          <!-- Evaluaciones Operativas -->
-          <h2 style="font-size: 16px; color: #0f172a; margin-top: 24px; margin-bottom: 12px; border-bottom: 1px solid #e2e8f0; padding-bottom: 6px;">
-            🛠️ Evaluación de Contratistas Operativos
-          </h2>
-          ${resumenOperativosHTML}
-
-          <!-- Evaluación HSE -->
-          <h2 style="font-size: 16px; color: #0f172a; margin-top: 24px; margin-bottom: 12px; border-bottom: 1px solid #e2e8f0; padding-bottom: 6px;">
-            🦺 Evaluación de Seguridad y Salud (HSE)
-          </h2>
-          ${resumenHseHTML}
-
-          <!-- Evaluación Almacén -->
-          <h2 style="font-size: 16px; color: #0f172a; margin-top: 24px; margin-bottom: 12px; border-bottom: 1px solid #e2e8f0; padding-bottom: 6px;">
-            📦 Evaluación Apoyo de Almacén (GEEP - TALLER)
-          </h2>
-          ${resumenAlmHTML}
-
-          <!-- Evaluación Movilidad -->
-          <h2 style="font-size: 16px; color: #0f172a; margin-top: 24px; margin-bottom: 12px; border-bottom: 1px solid #e2e8f0; padding-bottom: 6px;">
-            🚐 Evaluación de Movilidad / Transporte
-          </h2>
-          ${resumenMovHTML}
+          ${seccionOperativosHTML}
+          ${seccionHseHTML}
+          ${seccionAlmHTML}
+          ${seccionMovHTML}
 
           <!-- Bloque RAW JSON -->
           <h2 style="font-size: 16px; color: #0f172a; margin-top: 24px; margin-bottom: 12px; border-bottom: 1px solid #e2e8f0; padding-bottom: 6px;">
@@ -225,6 +265,11 @@ function doPost(e) {
       htmlBody: tablaHTML
     });
 
+    // Registrar ID como enviado (6 horas) para evitar duplicados
+    if (data.id) {
+      cache.put(cacheKey, "1", 21600);
+    }
+
     // 7. (Opcional) Si este script está vinculado a una hoja de cálculo Google Sheets, guarda la fila
     try {
       var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -241,7 +286,7 @@ function doPost(e) {
           servicio,
           supervisor,
           fecha,
-          listaNombresOperativos.join(", "),
+          entidadesEvaluadas.join(", "),
           rawJson
         ]);
       }
@@ -256,5 +301,9 @@ function doPost(e) {
     Logger.log("Error en doPost: " + error.toString());
     return ContentService.createTextOutput(JSON.stringify({ status: "error", error: error.toString() }))
       .setMimeType(ContentService.MimeType.JSON);
+  } finally {
+    try {
+      lock.releaseLock();
+    } catch (eLock) {}
   }
 }

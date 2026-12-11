@@ -20,6 +20,10 @@ let evaluacionHSE = null;
 let evaluacionAlmacen = null;
 let evaluacionMovilidad = null;
 
+// Control anti-doble envío
+let isSubmitting = false;
+const submittedEvaluationIds = new Set();
+
 // ==========================================================================
 // PANTALLA DE BLOQUEO - CÓDIGO BASADO EN ORDEN DE SERVICIO (OS)
 // ==========================================================================
@@ -523,6 +527,58 @@ function renderCurrentStep() {
         document.getElementById("step-success").classList.add("active-step");
         document.getElementById("survey-progress").style.width = "100%";
     }
+
+    updateActiveSubmitButtonLabel(currentStepId);
+}
+
+const NEXT_ICON_SVG = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>`;
+const FINISH_ICON_SVG = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>`;
+
+function getFormSelectorForStep(stepId) {
+    if (!stepId) return null;
+    if (stepId.startsWith("op-")) return "#form-op-eval";
+    if (stepId === "hse") return "#form-hse-eval";
+    if (stepId === "almacen") return "#form-almacen-eval";
+    if (stepId === "movilidad") return "#form-movilidad-eval";
+    return null;
+}
+
+function updateActiveSubmitButtonLabel(stepId) {
+    const formSelector = getFormSelectorForStep(stepId);
+    if (!formSelector) return;
+
+    const submitBtn = document.querySelector(`${formSelector} button[type="submit"]`);
+    if (!submitBtn) return;
+
+    const isFinalEvalStep = currentStepIndex === stepSequence.length - 2;
+    submitBtn.innerHTML = isFinalEvalStep
+        ? `Finalizar y Enviar Evaluación ${FINISH_ICON_SVG}`
+        : `Siguiente ${NEXT_ICON_SVG}`;
+}
+
+function setSubmittingState(submitting) {
+    isSubmitting = submitting;
+    const actionButtons = document.querySelectorAll(
+        "#form-op-eval .step-actions button, #form-hse-eval .step-actions button, #form-almacen-eval .step-actions button, #form-movilidad-eval .step-actions button"
+    );
+    actionButtons.forEach(btn => {
+        btn.disabled = submitting;
+        btn.style.opacity = submitting ? "0.65" : "";
+        btn.style.cursor = submitting ? "not-allowed" : "";
+    });
+
+    const currentStepId = stepSequence[currentStepIndex];
+    const formSelector = getFormSelectorForStep(currentStepId);
+    if (formSelector) {
+        const submitBtn = document.querySelector(`${formSelector} button[type="submit"]`);
+        if (submitBtn) {
+            if (submitting) {
+                submitBtn.textContent = "Enviando evaluación...";
+            } else {
+                updateActiveSubmitButtonLabel(currentStepId);
+            }
+        }
+    }
 }
 
 function updateStepDots(currentStepId) {
@@ -629,6 +685,7 @@ function nextStep() {
 
 // Retroceder al paso anterior
 function prevStep() {
+    if (isSubmitting) return;
     if (currentStepIndex > 0) {
         currentStepIndex--;
         renderCurrentStep();
@@ -644,12 +701,6 @@ function setupOpStep(index) {
     const opName = contratistasOpList[index];
     document.getElementById("eval-op-title").textContent = `2. Evaluación de Contratista Operativo (${index + 1}/${contratistasOpList.length})`;
     document.getElementById("eval-op-name").textContent = opName;
-
-    const submitBtn = document.getElementById("btn-submit-op");
-    submitBtn.innerHTML = `
-        Siguiente
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
-    `;
 
     // Cargar si ya se había guardado o limpiar
     const existing = evaluacionesOperativos[index];
@@ -710,6 +761,7 @@ function setupOpStep(index) {
 }
 
 function submitOpEval() {
+    if (isSubmitting) return;
     const radioNames  = ["q_op_equipos","q_op_epp","q_op_seguridad","q_op_actitud","q_op_puntualidad","q_op_conocimiento","q_op_planificacion"];
     const commentIds  = ["comm_q_op_equipos","comm_q_op_epp","comm_q_op_seguridad","comm_q_op_actitud","comm_q_op_puntualidad","comm_q_op_conocimiento","comm_q_op_planificacion"];
 
@@ -775,6 +827,7 @@ function setupHseStep() {
 }
 
 function submitHseEval() {
+    if (isSubmitting) return;
     const radioNames = ["q_hse_normas","q_hse_liderazgo","q_hse_reporte","q_hse_actitud","q_hse_puntualidad"];
     const commentIds = ["comm_q_hse_normas","comm_q_hse_liderazgo","comm_q_hse_reporte","comm_q_hse_actitud","comm_q_hse_puntualidad"];
 
@@ -823,6 +876,7 @@ function setupAlmacenStep() {
 }
 
 function submitAlmacenEval() {
+    if (isSubmitting) return;
     const radioNames = ["q_alm_tiempo","q_alm_calidad","q_alm_servicio"];
     const commentIds = ["comm_q_alm_tiempo","comm_q_alm_calidad","comm_q_alm_servicio"];
 
@@ -873,6 +927,7 @@ function setupMovilidadStep() {
 }
 
 function submitMovilidadEval() {
+    if (isSubmitting) return;
     const radioNames = ["q_mov_vehiculo","q_mov_manejo","q_mov_puntualidad","q_mov_trato"];
     const commentIds = ["comm_q_mov_vehiculo","comm_q_mov_manejo","comm_q_mov_puntualidad","comm_q_mov_trato"];
 
@@ -907,41 +962,11 @@ function advanceOrFinish() {
 // ENVÍO DE LA EVALUACIÓN COMPLETA
 // ==========================================================================
 async function saveAndSendFullEvaluation() {
-    const defaultHSE = {
-        empresa: null,
-        normas: null,
-        normasComentario: null,
-        liderazgo: null,
-        liderazgoComentario: null,
-        reporte: null,
-        reporteComentario: null,
-        actitud: null,
-        actitudComentario: null,
-        puntualidad: null,
-        puntualidadComentario: null
-    };
+    if (isSubmitting) return;
+    if (!datosGenerales.id || submittedEvaluationIds.has(datosGenerales.id)) return;
 
-    const defaultAlmacen = {
-        empresa: null,
-        tiempo: null,
-        tiempoComentario: null,
-        calidad: null,
-        calidadComentario: null,
-        servicio: null,
-        servicioComentario: null
-    };
-
-    const defaultMovilidad = {
-        empresa: null,
-        vehiculo: null,
-        vehiculoComentario: null,
-        manejo: null,
-        manejoComentario: null,
-        puntualidad: null,
-        puntualidadComentario: null,
-        trato: null,
-        tratoComentario: null
-    };
+    setSubmittingState(true);
+    submittedEvaluationIds.add(datosGenerales.id);
 
     const payloadFinal = {
         id: datosGenerales.id,
@@ -950,17 +975,36 @@ async function saveAndSendFullEvaluation() {
         servicio: datosGenerales.servicio,
         supervisorEvaluador: datosGenerales.supervisorEvaluador,
         fecha: datosGenerales.fecha,
-        evaluacionesOperativos: evaluacionesOperativos,
-        evaluacionHSE: evaluacionHSE || defaultHSE,
-        evaluacionAlmacen: evaluacionAlmacen || defaultAlmacen,
-        evaluacionMovilidad: evaluacionMovilidad || defaultMovilidad,
         destinationEmail: DESTINATION_EMAIL
     };
 
-    // Guardar en localStorage como respaldo
-    const stored = JSON.parse(localStorage.getItem("abb_contratistas_evals") || "[]");
-    stored.push(payloadFinal);
-    localStorage.setItem("abb_contratistas_evals", JSON.stringify(stored));
+    const operativosValidos = evaluacionesOperativos.filter(op => op && op.empresa);
+    if (operativosValidos.length > 0) {
+        payloadFinal.evaluacionesOperativos = operativosValidos;
+    }
+
+    if (evaluacionHSE && evaluacionHSE.empresa) {
+        payloadFinal.evaluacionHSE = evaluacionHSE;
+    }
+
+    if (evaluacionAlmacen && evaluacionAlmacen.empresa) {
+        payloadFinal.evaluacionAlmacen = evaluacionAlmacen;
+    }
+
+    if (evaluacionMovilidad && evaluacionMovilidad.empresa) {
+        payloadFinal.evaluacionMovilidad = evaluacionMovilidad;
+    }
+
+    // Guardar en localStorage como respaldo (evitando duplicados por ID)
+    try {
+        const stored = JSON.parse(localStorage.getItem("abb_contratistas_evals") || "[]");
+        if (!stored.some(item => item && item.id === payloadFinal.id)) {
+            stored.push(payloadFinal);
+            localStorage.setItem("abb_contratistas_evals", JSON.stringify(stored));
+        }
+    } catch (storageErr) {
+        console.warn("No se pudo guardar respaldo en localStorage:", storageErr);
+    }
 
     try {
         if (GOOGLE_SCRIPT_URL && GOOGLE_SCRIPT_URL !== "PEGAR_AQUI_TU_URL_DE_GOOGLE_APPS_SCRIPT") {
@@ -976,18 +1020,18 @@ async function saveAndSendFullEvaluation() {
         } else {
             console.warn("URL de Google Apps Script no configurada aún en app.js");
         }
-
-        currentStepIndex = stepSequence.length - 1; // Paso success
-        renderCurrentStep();
     } catch (err) {
         console.error("Error al conectar con Google Apps Script:", err);
-        // Aun con error de red avanza porque ya quedó en localStorage
+    } finally {
+        // Avanza a pantalla de éxito (ya quedó respaldado en localStorage) y libera el estado de envío
+        setSubmittingState(false);
         currentStepIndex = stepSequence.length - 1;
         renderCurrentStep();
     }
 }
 
 function resetSurvey() {
+    setSubmittingState(false);
     // Reset de formularios
     const fGen = document.getElementById("form-general");
     if (fGen) fGen.reset();
